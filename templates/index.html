@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Metadata Reader</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <span class="brand">WleeMetadata</span>
+    </header>
+
+    <main class="content">
+      <h1>Metadata Reader</h1>
+      <p class="sub">Lihat metadata dari PDF, DOCX, PNG, JPG.</p>
+
+      <div class="card">
+        <form action="{{ url_for('root') }}" method="post" enctype="multipart/form-data">
+          <input type="file" name="file_input" accept=".pdf,.docx,.png,.jpg,.jpeg" required>
+          <button type="submit">Baca Metadata</button>
+        </form>
+
+        {% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+        {% if result is not none %}
+        <section class="result">
+          <h2>{{ filename }}</h2>
+          {% if result %}
+          <dl>
+            {% for key, value in result.items() %}
+            <dt>{{ key }}</dt>
+            <dd>{{ value if value not in (none, "") else "—" }}</dd>
+            {% endfor %}
+          </dl>
+          {% else %}
+          <p class="empty">Tidak ada metadata.</p>
+          {% endif %}
+        </section>
+        {% endif %}
+      </div>
+    </main>
+  </div>
+
+  {% include "_sidebar.html" %}
+  <div class="scrim" data-close-sidebar></div>
+
+  <script>
+    const body = document.body;
+    const toggle = document.getElementById("sidebar-toggle");
+    const setOpen = (open) => {
+      body.classList.toggle("sidebar-open", open);
+      toggle.setAttribute("aria-expanded", String(open));
+    };
+    toggle.addEventListener("click", () => setOpen(!body.classList.contains("sidebar-open")));
+    document.querySelectorAll("[data-close-sidebar]").forEach((el) =>
+      el.addEventListener("click", () => setOpen(false)));
+    document.addEventListener("keydown", (e) => e.key === "Escape" && setOpen(false));
+    setOpen(window.innerWidth > 860);
+  </script>
+</body>
+</html>
