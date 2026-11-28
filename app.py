@@ -8,11 +8,12 @@ import uuid
 from pathlib import Path
 
 from flask import Flask, redirect, render_template, request, send_file, url_for
+from werkzeug.utils import secure_filename
 
-from docx_sanitizer import sanitize_docx
 from history import add_history, clear_history, load_history, remove_history
 from metadata import read_metadata
 from ooxml import OOXMLSecurityError
+from sanitizer import SANITIZABLE, sanitize_document
 
 
 app = Flask(__name__)
@@ -22,9 +23,19 @@ ALLOWED = {".pdf", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg"}
 TEMP_DIR = Path(tempfile.gettempdir()) / "wlee_metadata"
 TEMP_DIR.mkdir(exist_ok=True)
 TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
-DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 UPLOAD_SUFFIX = ".upload"
 UPLOAD_META_SUFFIX = ".upload.json"
+CLEANED_SUFFIX = ".cleaned"
+CLEANED_META_SUFFIX = ".cleaned.json"
+MIME_BY_EXT = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+}
 
 
 def _cleanup_temp():
@@ -60,6 +71,17 @@ def _load_upload(token: str):
         return bin_path.read_bytes(), meta.get("filename", "upload.bin")
     except (OSError, json.JSONDecodeError):
         return None
+
+
+def _store_download(data: bytes, filename: str) -> str:
+    _cleanup_temp()
+    token = uuid.uuid4().hex
+    (TEMP_DIR / f"{token}{CLEANED_SUFFIX}").write_bytes(data)
+    (TEMP_DIR / f"{token}{CLEANED_META_SUFFIX}").write_text(
+        json.dumps({"filename": filename}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    return token
 
 
 def _render(**context):
@@ -98,9 +120,9 @@ def root():
         return _error(f"Format {ext} tidak didukung.", 415)
 
     if action == "sanitize":
-        if ext != ".docx":
+        if ext not in SANITIZABLE:
             return _error(
-                "Sanitasi metadata hanya tersedia untuk DOCX.",
+                "Sanitasi metadata tersedia untuk PDF, DOCX, XLSX, PPTX, PNG, JPG, dan JPEG.",
                 upload_token=None if is_new else token_in,
                 uploaded_name=filename,
             )
@@ -113,14 +135,13 @@ def root():
         if is_new or not token_in:
             token_in = _store_upload(data, filename)
         try:
-            cleaned, report = sanitize_docx(data, options)
+            cleaned, report = sanitize_document(filename, data, options)
         except OOXMLSecurityError as exc:
             return _error(str(exc), upload_token=token_in, uploaded_name=filename)
         except Exception as exc:
             return _error(f"Gagal sanitasi: {exc}", upload_token=token_in, uploaded_name=filename)
 
-        download_token = uuid.uuid4().hex
-        (TEMP_DIR / f"{download_token}.docx").write_bytes(cleaned)
+        download_token = _store_download(cleaned, filename)
         return _render(
             report=report,
             download_token=download_token,
@@ -154,16 +175,25 @@ def root():
 def download(token):
     if not TOKEN_RE.match(token):
         return "Token tidak valid.", 404
-    path = TEMP_DIR / f"{token}.docx"
-    if not path.exists():
+    bin_path = TEMP_DIR / f"{token}{CLEANED_SUFFIX}"
+    meta_path = TEMP_DIR / f"{token}{CLEANED_META_SUFFIX}"
+    if not bin_path.exists() or not meta_path.exists():
         return "File tidak ditemukan atau sudah diunduh.", 404
-    data = path.read_bytes()
-    path.unlink(missing_ok=True)
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        meta = {}
+    filename = meta.get("filename", "file")
+    ext = os.path.splitext(filename)[1].lower()
+    data = bin_path.read_bytes()
+    bin_path.unlink(missing_ok=True)
+    meta_path.unlink(missing_ok=True)
+    safe_name = secure_filename(filename) or f"file{ext}"
     return send_file(
         io.BytesIO(data),
         as_attachment=True,
-        download_name=f"cleaned-{token[:8]}.docx",
-        mimetype=DOCX_MIME,
+        download_name=f"cleaned-{safe_name}",
+        mimetype=MIME_BY_EXT.get(ext, "application/octet-stream"),
     )
 
 

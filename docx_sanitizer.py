@@ -324,20 +324,13 @@ def _clean_relationships(parts, removed):
         removed.append(f"{changed} deklarasi content type tidak terpakai")
 
 
-def _validate(parts, cleaned):
+def _validate(parts, cleaned, required=("word/document.xml",), xml_parts=("word/document.xml", "word/settings.xml")):
     issues = []
-    for required in ("[Content_Types].xml", "_rels/.rels", "word/document.xml"):
-        if required not in parts:
-            issues.append(f"Part wajib hilang: {required}")
+    for required_part in ("[Content_Types].xml", "_rels/.rels", *required):
+        if required_part not in parts:
+            issues.append(f"Part wajib hilang: {required_part}")
 
-    for name in (
-        "[Content_Types].xml",
-        "_rels/.rels",
-        "word/document.xml",
-        "word/settings.xml",
-        "docProps/core.xml",
-        "docProps/app.xml",
-    ):
+    for name in ("[Content_Types].xml", "_rels/.rels", "docProps/core.xml", "docProps/app.xml", *xml_parts):
         if name in parts:
             try:
                 parse_xml(parts[name])
@@ -448,9 +441,96 @@ def sanitize_docx(data: bytes, options: dict):
         "unprocessed": unprocessed,
         "warnings": warnings,
         "validation": validation,
+        "format": "docx",
         "options": {
             "remove_properties": bool(options.get("remove_properties", True)),
             "resolve_revisions": mode,
+            "remove_comments": bool(options.get("remove_comments", True)),
+            "strip_hidden": bool(options.get("strip_hidden", False)),
+        },
+    }
+    return cleaned, report
+
+
+OOXML_REQUIRED = {"xlsx": "xl/workbook.xml", "pptx": "ppt/presentation.xml"}
+
+
+def _remaining_ooxml(parts):
+    remaining = []
+    core = parts.get("docProps/core.xml")
+    if core:
+        try:
+            if any((child.text or "").strip() for child in parse_xml(core)):
+                remaining.append("Core Properties")
+        except etree.XMLSyntaxError:
+            remaining.append("Core Properties")
+    app = parts.get("docProps/app.xml")
+    if app:
+        try:
+            if any(
+                localname(child.tag) in SENSITIVE_APP and (child.text or "").strip()
+                for child in parse_xml(app)
+            ):
+                remaining.append("Extended Properties (identitas)")
+        except etree.XMLSyntaxError:
+            pass
+    if "docProps/custom.xml" in parts:
+        remaining.append("Custom Properties")
+    if any(name.startswith("docProps/thumbnail.") for name in parts):
+        remaining.append("Thumbnail")
+    return remaining
+
+
+def sanitize_ooxml(data: bytes, options: dict, kind: str):
+    if kind not in OOXML_REQUIRED:
+        raise ValueError(f"Format OOXML tidak dikenal: {kind}")
+
+    parts = ooxml.read_package(data)
+    removed = []
+
+    if options.get("remove_properties", True):
+        _remove_properties(parts, removed)
+
+    _clean_relationships(parts, removed)
+
+    cleaned = ooxml.write_package(parts)
+    validation = _validate(
+        parts,
+        cleaned,
+        required=(OOXML_REQUIRED[kind],),
+        xml_parts=(OOXML_REQUIRED[kind],),
+    )
+
+    unprocessed = []
+    if kind == "xlsx" and any(
+        name.startswith("xl/comments")
+        or name.startswith("xl/threadedComments/")
+        or name.startswith("xl/persons/")
+        for name in parts
+    ):
+        unprocessed.append("Komentar XLSX tidak dihapus otomatis.")
+    if kind == "pptx" and any(
+        name.startswith("ppt/comments/")
+        or name == "ppt/commentAuthors.xml"
+        or name.startswith("ppt/persons/")
+        for name in parts
+    ):
+        unprocessed.append("Komentar PPTX tidak dihapus otomatis.")
+    if any(name.startswith("xl/embeddings/") or name.startswith("ppt/embeddings/") for name in parts):
+        unprocessed.append("Embedded objects tidak disanitasi.")
+    if any(name.startswith("customXml/") for name in parts):
+        unprocessed.append("Custom XML parts tidak dihapus otomatis.")
+
+    report = {
+        "removed": removed,
+        "remaining": _remaining_ooxml(parts),
+        "unprocessed": unprocessed,
+        "warnings": [],
+        "validation": validation,
+        "format": kind,
+        "options": {
+            "remove_properties": bool(options.get("remove_properties", True)),
+            "resolve_revisions": "none",
             "remove_comments": bool(options.get("remove_comments", True)),
             "strip_hidden": bool(options.get("strip_hidden", False)),
         },

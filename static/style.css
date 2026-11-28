@@ -85,6 +85,7 @@ button:hover { opacity: .9; }
   color: var(--muted);
 }
 .options label { display: flex; align-items: center; gap: 8px; font-size: .85rem; }
+.options [hidden] { display: none; }
 .options input[type=checkbox] { accent-color: var(--accent); }
 .options select {
   font: inherit;
@@ -109,7 +110,7 @@ button:hover { opacity: .9; }
 .btn-secondary:hover { background: #f0f0ec; opacity: 1; }
 
 .sanitize-dialog {
-  width: min(480px, 92vw);
+  width: min(640px, 94vw);
   padding: 0;
   color: var(--text);
   background: var(--card);
@@ -203,6 +204,20 @@ button:hover { opacity: .9; }
 .tab:hover { color: var(--text); }
 .tab.is-active { color: var(--text); background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
 .tab-panel[hidden] { display: none; }
+.copy-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.copy-actions [hidden] { display: none; }
+.copy-btn {
+  padding: 5px 10px;
+  font-size: .75rem;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color .15s var(--ease), background .15s var(--ease);
+}
+.copy-btn:hover { color: var(--text); background: #f0f0ec; }
 pre.raw {
   margin: 0;
   padding: 14px;
@@ -291,6 +306,24 @@ body:not(.sidebar-open) .sidebar-title { display: none; }
 }
 .sidebar-toggle:hover { background: #f0f0ec; transform: translateY(-1px); }
 .sidebar-feather-icon { display: block; }
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background .15s var(--ease), transform .15s var(--ease);
+}
+.theme-toggle:hover { background: #f0f0ec; transform: translateY(-1px); }
+.theme-icon { display: block; }
+.theme-icon-sun { display: none; }
+html[data-theme="dark"] .theme-icon-moon { display: none; }
+html[data-theme="dark"] .theme-icon-sun { display: block; }
 
 .sidebar-body {
   flex: 1;
@@ -438,3 +471,48 @@ body.sidebar-open .sidebar-body { opacity: 1; visibility: visible; }
   }
   body.sidebar-open .scrim { opacity: 1; pointer-events: auto; }
 }
+
+html[data-theme="dark"] {
+  --bg: #0f1115;
+  --card: #171a21;
+  --text: #e7e9ee;
+  --muted: #9aa3b2;
+  --border: #2a2f3a;
+  --accent: #3b82f6;
+  --danger: #ff8a80;
+}
+html[data-theme="dark"] .topbar { background: rgba(15, 17, 21, .85); }
+html[data-theme="dark"] input[type=file],
+html[data-theme="dark"] .options select { background: #12151b; color: var(--text); }
+html[data-theme="dark"] input[type=file]:hover { border-color: #3a4050; }
+html[data-theme="dark"] .tabs { background: #12151b; }
+html[data-theme="dark"] .tab.is-active { background: var(--card); color: var(--text); }
+html[data-theme="dark"] .copy-btn:hover,
+html[data-theme="dark"] .btn-secondary:hover,
+html[data-theme="dark"] .sidebar-toggle:hover,
+html[data-theme="dark"] .theme-toggle:hover,
+html[data-theme="dark"] .entry-open:hover,
+html[data-theme="dark"] .entry.is-active,
+html[data-theme="dark"] .file-note { background: #1f2430; }
+html[data-theme="dark"] pre.raw { background: #0c0e12; }
+html[data-theme="dark"] pre.raw .tok-tag { color: #7cc7f0; }
+html[data-theme="dark"] pre.raw .tok-attr { color: #e0b45c; }
+html[data-theme="dark"] pre.raw .tok-string { color: #7ee2a8; }
+html[data-theme="dark"] pre.raw .tok-comment,
+html[data-theme="dark"] pre.raw .tok-pi { color: #8a8f9c; }
+html[data-theme="dark"] pre.raw .tok-key { color: #c9a7ff; }
+html[data-theme="dark"] pre.raw .tok-num,
+html[data-theme="dark"] pre.raw .tok-bool { color: #ff9b8f; }
+html[data-theme="dark"] .result .meta-section .section-title,
+html[data-theme="dark"] .result .report-grid .section-title { background: #1b2a44; color: #9cc2ff; }
+html[data-theme="dark"] .more-sections > summary { color: #9cc2ff; }
+html[data-theme="dark"] .more-sections > summary:hover { color: #c7dcff; }
+html[data-theme="dark"] .error { background: #2a1515; color: #ffb4ab; }
+html[data-theme="dark"] .entry-delete button:hover,
+html[data-theme="dark"] .clear-history button:hover {
+  color: #ffb4ab;
+  background: #2a1515;
+  border-color: #5a2a2a;
+}
+html[data-theme="dark"] .sanitize-dialog::backdrop { background: rgba(0, 0, 0, .6); }
+html[data-theme="dark"] .scrim { background: rgba(0, 0, 0, .55); }
