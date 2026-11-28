@@ -1,0 +1,32 @@
+{% macro render_section(section) %}
+{% set values = section["values"] if section["values"] is defined else {} %}
+{% set rows = section["rows"] if section["rows"] is defined else [] %}
+<div class="meta-section">
+  <h4 class="section-title">{{ section["title"] }}</h4>
+  {% if values %}
+  <dl>
+    {% for key, value in values.items() %}
+    <dt>{{ key }}</dt>
+    <dd>{{ value if value not in (none, "") else "—" }}</dd>
+    {% endfor %}
+  </dl>
+  {% endif %}
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="meta-table">
+      <thead>
+        <tr>{% for key in rows[0].keys() %}<th>{{ key }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>{% for value in row.values() %}<td>{{ value if value not in (none, "") else "—" }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% if not values and not rows %}
+  <p class="empty">Tidak ada metadata.</p>
+  {% endif %}
+</div>
+{% endmacro %}

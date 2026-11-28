@@ -1,3 +1,4 @@
+{% from "_section.html" import render_section %}
 <aside id="sidebar" class="sidebar" aria-label="Riwayat">
   <div class="sidebar-head">
     <h2 class="sidebar-title">Riwayat</h2>
@@ -10,23 +11,33 @@
   </div>
   <div class="sidebar-body">
     {% if history %}
+    <form class="clear-history" method="post" action="{{ url_for('clear_history_route') }}" onsubmit="return confirm('Hapus semua riwayat?')">
+      <button type="submit">Hapus semua</button>
+    </form>
       {% for item in history|reverse %}
-      <details class="entry">
-        <summary>
+      <div class="entry" data-entry-id="{{ item.id }}">
+        <button type="button" class="entry-open">
           <span class="fname">{{ item.filename }}</span>
           <span class="time">{{ item.time }}</span>
-        </summary>
-        {% if item.metadata %}
-        <dl>
-          {% for key, value in item.metadata.items() %}
-          <dt>{{ key }}</dt>
-          <dd>{{ value if value not in (none, "") else "—" }}</dd>
-          {% endfor %}
-        </dl>
-        {% else %}
-        <p class="empty">Tidak ada metadata.</p>
-        {% endif %}
-      </details>
+        </button>
+        <div class="entry-data" hidden>
+          {% if item.metadata %}
+            {% for section in item.metadata %}{{ render_section(section) }}{% endfor %}
+          {% else %}
+          <p class="empty">Tidak ada metadata.</p>
+          {% endif %}
+        </div>
+        <form class="entry-delete" method="post" action="{{ url_for('delete_history_item', entry_id=item.id) }}" onsubmit="return confirm('Hapus riwayat ini?')">
+          <button type="submit" aria-label="Hapus {{ item.filename }}">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              <line x1="10" y1="11" x2="10" y2="17"></line>
+              <line x1="14" y1="11" x2="14" y2="17"></line>
+            </svg>
+          </button>
+        </form>
+      </div>
       {% endfor %}
     {% else %}
       <p class="empty">Belum ada riwayat.</p>

@@ -7,39 +7,149 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+  {% from "_section.html" import render_section %}
   <div class="app">
     <header class="topbar">
       <span class="brand">WleeMetadata</span>
     </header>
 
     <main class="content">
-      <h1>Metadata Reader</h1>
-      <p class="sub">Lihat metadata dari PDF, DOCX, PNG, JPG.</p>
+      <h1>Metadata Reader &amp; Remover</h1>
+      <p class="sub">Inspect dan eliminasi metadata tersembunyi dari dokumenmu</p>
 
       <div class="card">
         <form action="{{ url_for('root') }}" method="post" enctype="multipart/form-data">
-          <input type="file" name="file_input" accept=".pdf,.docx,.png,.jpg,.jpeg" required>
-          <button type="submit">Baca Metadata</button>
+          {% if uploaded_name %}
+          <div class="file-note"><span class="file-note-label">File:</span> <span class="file-note-name">{{ uploaded_name }}</span></div>
+          {% endif %}
+          <input type="file" name="file_input" accept=".pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg">
+          {% if upload_token %}<input type="hidden" name="upload_token" value="{{ upload_token }}">{% endif %}
+
+          <div class="form-actions">
+            <button type="submit" name="action" value="scan">Scan Metadata</button>
+            <button type="button" id="sanitize-btn" class="btn-secondary">Hapus Metadata</button>
+          </div>
+
+          <dialog id="sanitize-dialog" class="sanitize-dialog" aria-labelledby="sanitize-title">
+            <div class="dialog-head">
+              <h3 id="sanitize-title">Hapus Metadata</h3>
+              <p class="dialog-sub">Pilih opsi penghapusan untuk file DOCX.</p>
+            </div>
+            <fieldset class="options">
+              <legend>Opsi sanitasi DOCX</legend>
+              <label><input type="checkbox" name="remove_properties" checked> Hapus document properties &amp; thumbnail</label>
+              <label><input type="checkbox" name="remove_comments" checked> Hapus komentar &amp; people</label>
+              <label><input type="checkbox" name="strip_hidden"> Hapus hidden text</label>
+              <label>Resolusi revisi
+                <select name="resolve_revisions">
+                  <option value="none">Biarkan (hanya RSID &amp; Track Changes config)</option>
+                  <option value="accept">Accept All Changes</option>
+                  <option value="reject">Reject All Changes</option>
+                </select>
+              </label>
+            </fieldset>
+            <div class="dialog-actions">
+              <button type="button" id="sanitize-cancel" class="btn-secondary">Batal</button>
+              <button type="submit" name="action" value="sanitize">Konfirmasi Hapus</button>
+            </div>
+          </dialog>
         </form>
 
         {% if error %}<div class="error">{{ error }}</div>{% endif %}
 
-        {% if result is not none %}
+        {% if report is defined %}
         <section class="result">
-          <h2>{{ filename }}</h2>
-          {% if result %}
-          <dl>
-            {% for key, value in result.items() %}
-            <dt>{{ key }}</dt>
-            <dd>{{ value if value not in (none, "") else "—" }}</dd>
-            {% endfor %}
-          </dl>
-          {% else %}
-          <p class="empty">Tidak ada metadata.</p>
+          <div class="result-head">
+            <h2>Sanitization Report — {{ filename }}</h2>
+          </div>
+
+          <div class="report-grid">
+            <div>
+              <h4 class="section-title">Status Validasi</h4>
+              <dl>
+                <dt>valid</dt>
+                <dd>{{ "Ya" if report.validation.valid else "Tidak" }}</dd>
+                <dt>issues</dt>
+                <dd>{{ report.validation.issues|join("; ") if report.validation.issues else "—" }}</dd>
+              </dl>
+            </div>
+            <div>
+              <h4 class="section-title">Metadata Dihapus</h4>
+              {% if report.removed %}
+              <ul class="report-list">{% for item in report.removed %}<li>{{ item }}</li>{% endfor %}</ul>
+              {% else %}<p class="empty">Tidak ada yang dihapus.</p>{% endif %}
+            </div>
+            <div>
+              <h4 class="section-title">Masih Tersisa</h4>
+              {% if report.remaining %}
+              <ul class="report-list">{% for item in report.remaining %}<li>{{ item }}</li>{% endfor %}</ul>
+              {% else %}<p class="empty">Tidak ada metadata target tersisa.</p>{% endif %}
+            </div>
+            <div>
+              <h4 class="section-title">Tidak Diproses / Perlu Review</h4>
+              {% if report.unprocessed %}
+              <ul class="report-list">{% for item in report.unprocessed %}<li>{{ item }}</li>{% endfor %}</ul>
+              {% else %}<p class="empty">—</p>{% endif %}
+            </div>
+          </div>
+
+          {% if download_token %}
+          <a class="download-btn" href="{{ url_for('download', token=download_token) }}">Unduh File Bersih</a>
           {% endif %}
         </section>
         {% endif %}
+
+        {% if result is defined %}
+        <section class="result">
+          <div class="result-head">
+            <h2>{{ filename }}</h2>
+            <div class="tabs" role="tablist">
+              <button type="button" class="tab is-active" data-tab="pretty" role="tab" aria-selected="true">Pretty</button>
+              <button type="button" class="tab" data-tab="raw" role="tab" aria-selected="false">Raw</button>
+            </div>
+          </div>
+
+          <div class="tab-panel" data-panel="pretty">
+            {% if result %}
+              {% set collapse = namespace(opened=false) %}
+              {% for section in result %}
+                {% if loop.index0 == 4 %}
+                <details class="more-sections">
+                  <summary>Lihat selengkapnya</summary>
+                  {% set collapse.opened = true %}
+                {% endif %}
+                {{ render_section(section) }}
+              {% endfor %}
+              {% if collapse.opened %}</details>{% endif %}
+            {% else %}
+            <p class="empty">Tidak ada metadata.</p>
+            {% endif %}
+          </div>
+
+          <div class="tab-panel" data-panel="raw" hidden>
+            {% set ns = namespace(found=false) %}
+            {% for section in result %}
+              {% if section["raw"] %}
+                {% set ns.found = true %}
+                <div class="raw-block">
+                  <h4 class="section-title">{{ section["title"] }}</h4>
+                  <pre class="raw" data-kind="{{ section["kind"] or 'xml' }}"><code>{{ section["raw"] }}</code></pre>
+                </div>
+              {% endif %}
+            {% endfor %}
+            {% if not ns.found %}<p class="empty">Tidak ada raw metadata.</p>{% endif %}
+          </div>
+        </section>
+        {% endif %}
       </div>
+
+      <section id="history-view" class="result" hidden>
+        <div class="result-head">
+          <h2 id="history-view-title">Riwayat</h2>
+          <button type="button" id="history-view-close" class="btn-secondary">Tutup</button>
+        </div>
+        <div id="history-view-body"></div>
+      </section>
     </main>
   </div>
 
@@ -57,7 +167,133 @@
     document.querySelectorAll("[data-close-sidebar]").forEach((el) =>
       el.addEventListener("click", () => setOpen(false)));
     document.addEventListener("keydown", (e) => e.key === "Escape" && setOpen(false));
-    setOpen(window.innerWidth > 860);
+    const submitted = {{ 'true' if submitted is defined and submitted else 'false' }};
+    setOpen(!submitted && window.innerWidth > 860);
+
+    const sanitizeDialog = document.getElementById("sanitize-dialog");
+    const sanitizeBtn = document.getElementById("sanitize-btn");
+    const sanitizeCancel = document.getElementById("sanitize-cancel");
+    if (sanitizeDialog && sanitizeBtn) {
+      sanitizeBtn.addEventListener("click", () => sanitizeDialog.showModal());
+      sanitizeCancel.addEventListener("click", () => sanitizeDialog.close());
+      sanitizeDialog.addEventListener("click", (e) => {
+        if (e.target === sanitizeDialog) sanitizeDialog.close();
+      });
+    }
+
+    const fileInput = document.querySelector('input[name="file_input"]');
+    const tokenInput = document.querySelector('input[name="upload_token"]');
+    if (fileInput) {
+      fileInput.addEventListener("change", () => {
+        if (!fileInput.files.length) return;
+        if (tokenInput) tokenInput.value = "";
+        let note = document.querySelector(".file-note");
+        if (!note) {
+          note = document.createElement("div");
+          note.className = "file-note";
+          fileInput.parentNode.insertBefore(note, fileInput);
+        }
+        note.innerHTML = '<span class="file-note-label">File:</span> <span class="file-note-name"></span>';
+        note.querySelector(".file-note-name").textContent = fileInput.files[0].name;
+      });
+    }
+
+    const historyView = document.getElementById("history-view");
+    const historyBody = document.getElementById("history-view-body");
+    const historyTitle = document.getElementById("history-view-title");
+    const historyClose = document.getElementById("history-view-close");
+    if (historyView) {
+      document.querySelectorAll(".entry-open").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const entry = btn.closest(".entry");
+          document.querySelectorAll(".entry.is-active").forEach((el) => el.classList.remove("is-active"));
+          entry.classList.add("is-active");
+          const data = entry.querySelector(".entry-data");
+          historyBody.innerHTML = data ? data.innerHTML : "";
+          const name = entry.querySelector(".fname");
+          historyTitle.textContent = name ? name.textContent : "Riwayat";
+          historyView.hidden = false;
+          historyView.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (window.innerWidth <= 860) setOpen(false);
+        });
+      });
+      historyClose.addEventListener("click", () => {
+        historyView.hidden = true;
+        document.querySelectorAll(".entry.is-active").forEach((el) => el.classList.remove("is-active"));
+      });
+    }
+
+    document.querySelectorAll(".tabs").forEach((tabs) => {
+      const section = tabs.closest(".result");
+      tabs.querySelectorAll(".tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          tabs.querySelectorAll(".tab").forEach((t) => {
+            const active = t === tab;
+            t.classList.toggle("is-active", active);
+            t.setAttribute("aria-selected", String(active));
+          });
+          section.querySelectorAll(".tab-panel").forEach((panel) => {
+            panel.hidden = panel.dataset.panel !== tab.dataset.tab;
+          });
+        });
+      });
+    });
+
+    const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    const tok = (cls, text) => `<span class="tok-${cls}">${esc(text)}</span>`;
+
+    const highlightAttrs = (s) => {
+      let out = "", last = 0, m;
+      const re = /([\w:.-]+)(\s*=\s*)("[^"]*"|'[^']*')?/g;
+      while ((m = re.exec(s))) {
+        out += esc(s.slice(last, m.index)) + tok("attr", m[1]) + esc(m[2]);
+        if (m[3]) out += tok("string", m[3]);
+        last = m.index + m[0].length;
+      }
+      return out + esc(s.slice(last));
+    };
+
+    const highlightXml = (code) => {
+      let out = "", last = 0, m;
+      const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<\/?[A-Za-z_][\w:.-]*(?:\s+[\w:.-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*\s*\/?>/g;
+      while ((m = re.exec(code))) {
+        out += esc(code.slice(last, m.index));
+        const t = m[0];
+        if (t.startsWith("<!--")) out += tok("comment", t);
+        else if (t.startsWith("<?")) out += tok("pi", t);
+        else {
+          const g = /^<\/?([\w:.-]+)([\s\S]*?)(\/?>)$/.exec(t);
+          out += g
+            ? esc(t.startsWith("</") ? "</" : "<") + tok("tag", g[1]) + highlightAttrs(g[2]) + esc(g[3])
+            : esc(t);
+        }
+        last = m.index + t.length;
+      }
+      return out + esc(code.slice(last));
+    };
+
+    const highlightJson = (code) => {
+      let out = "", last = 0, m;
+      const re = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b/g;
+      while ((m = re.exec(code))) {
+        out += esc(code.slice(last, m.index));
+        const t = m[0];
+        if (t.startsWith('"')) {
+          const isKey = /^\s*:/.test(code.slice(m.index + t.length));
+          out += tok(isKey ? "key" : "string", t);
+        } else if (/^(true|false|null)$/.test(t)) out += tok("bool", t);
+        else out += tok("num", t);
+        last = m.index + t.length;
+      }
+      return out + esc(code.slice(last));
+    };
+
+    document.querySelectorAll("pre.raw").forEach((pre) => {
+      const code = pre.querySelector("code");
+      if (!code) return;
+      const text = code.textContent;
+      code.innerHTML = pre.dataset.kind === "xml" ? highlightXml(text) : highlightJson(text);
+    });
   </script>
 </body>
 </html>
