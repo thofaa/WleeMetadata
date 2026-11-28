@@ -11,9 +11,9 @@
   </div>
   <div class="sidebar-body">
     {% if history %}
-    <form class="clear-history" method="post" action="{{ url_for('clear_history_route') }}" onsubmit="return confirm('Hapus semua riwayat?')">
-      <button type="submit">Hapus semua</button>
-    </form>
+    <div class="clear-history">
+      <button type="button" id="clear-history-btn">Hapus semua</button>
+    </div>
       {% for item in history|reverse %}
       <div class="entry" data-entry-id="{{ item.id }}">
         <button type="button" class="entry-open">
@@ -27,7 +27,7 @@
           <p class="empty">Tidak ada metadata.</p>
           {% endif %}
         </div>
-        <form class="entry-delete" method="post" action="{{ url_for('delete_history_item', entry_id=item.id) }}" onsubmit="return confirm('Hapus riwayat ini?')">
+        <form class="entry-delete" method="post" action="{{ url_for('delete_history_item', entry_id=item.id) }}">
           <button type="submit" aria-label="Hapus {{ item.filename }}">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="3 6 5 6 21 6"></polyline>

@@ -42,9 +42,8 @@
               <label><input type="checkbox" name="strip_hidden"> Hapus hidden text</label>
               <label>Resolusi revisi
                 <select name="resolve_revisions">
-                  <option value="none">Biarkan (hanya RSID &amp; Track Changes config)</option>
-                  <option value="accept">Accept All Changes</option>
-                  <option value="reject">Reject All Changes</option>
+                  <option value="none">Biarkan apa adanya (jejak revisi tetap ada)</option>
+                  <option value="accept">Terima semua perubahan (hasil akhir)</option>
                 </select>
               </label>
             </fieldset>
@@ -60,7 +59,7 @@
         {% if report is defined %}
         <section class="result">
           <div class="result-head">
-            <h2>Sanitization Report — {{ filename }}</h2>
+            <h2>Sanitization Report</h2>
           </div>
 
           <div class="report-grid">
@@ -102,7 +101,6 @@
         {% if result is defined %}
         <section class="result">
           <div class="result-head">
-            <h2>{{ filename }}</h2>
             <div class="tabs" role="tablist">
               <button type="button" class="tab is-active" data-tab="pretty" role="tab" aria-selected="true">Pretty</button>
               <button type="button" class="tab" data-tab="raw" role="tab" aria-selected="false">Raw</button>
@@ -150,6 +148,19 @@
         </div>
         <div id="history-view-body"></div>
       </section>
+
+      <dialog id="clear-history-dialog" class="sanitize-dialog" aria-labelledby="clear-history-title">
+        <form method="post" action="{{ url_for('clear_history_route') }}">
+          <div class="dialog-head">
+            <h3 id="clear-history-title">Hapus Semua Riwayat</h3>
+            <p class="dialog-sub">Semua entri riwayat akan dihapus permanen.</p>
+          </div>
+          <div class="dialog-actions">
+            <button type="button" id="clear-history-cancel" class="btn-secondary">Batal</button>
+            <button type="submit">Hapus Semua</button>
+          </div>
+        </form>
+      </dialog>
     </main>
   </div>
 
@@ -162,13 +173,15 @@
     const setOpen = (open) => {
       body.classList.toggle("sidebar-open", open);
       toggle.setAttribute("aria-expanded", String(open));
+      try { localStorage.setItem("sidebar-open", open ? "1" : "0"); } catch (e) {}
     };
     toggle.addEventListener("click", () => setOpen(!body.classList.contains("sidebar-open")));
     document.querySelectorAll("[data-close-sidebar]").forEach((el) =>
       el.addEventListener("click", () => setOpen(false)));
     document.addEventListener("keydown", (e) => e.key === "Escape" && setOpen(false));
-    const submitted = {{ 'true' if submitted is defined and submitted else 'false' }};
-    setOpen(!submitted && window.innerWidth > 860);
+    let storedSidebar = null;
+    try { storedSidebar = localStorage.getItem("sidebar-open"); } catch (e) {}
+    setOpen(storedSidebar === null ? window.innerWidth > 860 : storedSidebar === "1");
 
     const sanitizeDialog = document.getElementById("sanitize-dialog");
     const sanitizeBtn = document.getElementById("sanitize-btn");
@@ -178,6 +191,17 @@
       sanitizeCancel.addEventListener("click", () => sanitizeDialog.close());
       sanitizeDialog.addEventListener("click", (e) => {
         if (e.target === sanitizeDialog) sanitizeDialog.close();
+      });
+    }
+
+    const clearDialog = document.getElementById("clear-history-dialog");
+    const clearBtn = document.getElementById("clear-history-btn");
+    const clearCancel = document.getElementById("clear-history-cancel");
+    if (clearDialog) {
+      if (clearBtn) clearBtn.addEventListener("click", () => clearDialog.showModal());
+      if (clearCancel) clearCancel.addEventListener("click", () => clearDialog.close());
+      clearDialog.addEventListener("click", (e) => {
+        if (e.target === clearDialog) clearDialog.close();
       });
     }
 
@@ -220,6 +244,32 @@
       historyClose.addEventListener("click", () => {
         historyView.hidden = true;
         document.querySelectorAll(".entry.is-active").forEach((el) => el.classList.remove("is-active"));
+      });
+
+      document.querySelectorAll(".entry-delete").forEach((form) => {
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const entry = form.closest(".entry");
+          const res = await fetch(form.action, {
+            method: "POST",
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+          });
+          if (!res.ok) return;
+          if (entry && entry.classList.contains("is-active")) {
+            historyView.hidden = true;
+            historyBody.innerHTML = "";
+          }
+          if (entry) entry.remove();
+          const sidebarBody = document.querySelector(".sidebar-body");
+          if (sidebarBody && !sidebarBody.querySelector(".entry")) {
+            const clear = sidebarBody.querySelector(".clear-history");
+            if (clear) clear.remove();
+            const empty = document.createElement("p");
+            empty.className = "empty";
+            empty.textContent = "Belum ada riwayat.";
+            sidebarBody.appendChild(empty);
+          }
+        });
       });
     }
 

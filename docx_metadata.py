@@ -60,10 +60,6 @@ def _word_content_parts(parts):
     for name in parts:
         if name in {"word/document.xml", "word/footnotes.xml", "word/endnotes.xml"}:
             names.append(name)
-        elif name.startswith("word/header") and name.endswith(".xml"):
-            names.append(name)
-        elif name.startswith("word/footer") and name.endswith(".xml"):
-            names.append(name)
     return names
 
 
@@ -323,30 +319,6 @@ def _notes(parts, name, title):
     )
 
 
-def _headers_footers(parts):
-    names = sorted(
-        n
-        for n in parts
-        if (n.startswith("word/header") or n.startswith("word/footer")) and n.endswith(".xml")
-    )
-    rows = []
-    for name in names:
-        try:
-            root = parse_xml(parts[name])
-            text = " ".join(_text_of(root).split())[:160]
-        except etree.XMLSyntaxError:
-            text = ""
-        rows.append({"part": name, "size_bytes": len(parts[name]), "text_preview": text or "—", "review": "manual"})
-    raw = "\n\n".join(_decode(parts[n]) for n in names) or None
-    return _sec(
-        "Headers & Footers",
-        values={"count": len(names), "note": "Periksa manual untuk informasi personal." if names else "—"},
-        rows=rows,
-        raw=raw,
-        kind="xml" if raw else None,
-    )
-
-
 def _rel_rows(parts, only_package):
     rows = []
     for name in sorted(n for n in parts if n.endswith(".rels")):
@@ -453,8 +425,6 @@ def _warnings(parts):
         rows.append({"warning": "Embedded objects", "detail": "Tidak disanitasi otomatis; periksa manual."})
     if any(n.startswith("customXml/") for n in parts):
         rows.append({"warning": "Custom XML", "detail": "Tidak dihapus otomatis; periksa isinya."})
-    if any(n.startswith("word/header") or n.startswith("word/footer") for n in parts):
-        rows.append({"warning": "Header/Footer", "detail": "Bisa memuat identitas; periksa manual."})
     return _sec("Warnings", values={"count": len(rows)}, rows=rows)
 
 
@@ -474,7 +444,6 @@ def read_docx_metadata(data: bytes) -> list:
         _embedded(parts),
         _notes(parts, "word/footnotes.xml", "Footnotes"),
         _notes(parts, "word/endnotes.xml", "Endnotes"),
-        _headers_footers(parts),
         _package_rels(parts),
         _word_rels(parts),
         _content_types(parts),

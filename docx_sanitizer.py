@@ -441,8 +441,6 @@ def sanitize_docx(data: bytes, options: dict):
         unprocessed.append("Embedded objects: metadata internal tidak diperiksa/dihapus.")
     if any(n.startswith("customXml/") for n in parts):
         unprocessed.append("Custom XML parts: tidak dihapus otomatis.")
-    if any(n.startswith("word/header") or n.startswith("word/footer") for n in parts):
-        unprocessed.append("Header/footer: konten tidak dihapus, periksa identitas manual.")
 
     report = {
         "removed": removed,

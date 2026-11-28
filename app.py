@@ -170,6 +170,8 @@ def download(token):
 @app.post("/history/<entry_id>/delete")
 def delete_history_item(entry_id):
     remove_history(entry_id)
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return "", 204
     return redirect(url_for("root"))
 
 
